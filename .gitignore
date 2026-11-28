@@ -1,0 +1,12 @@
+# Build outputs & caches
+build/
+.zig-cache/
+*.asi
+*.dll
+*.o
+*.obj
+*.lib
+*.exp
+*.pdb
+*.log
+*.txt

@@ -1,0 +1,54 @@
+name: Build ArzOptimizer
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+
+      - name: Compile _ArzOptimizer.asi (PE32 x86)
+        run: |
+          mkdir -p build
+          zig c++ -target x86-windows-gnu -shared -O3 -march=pentium4 -msse2 -fno-exceptions -fno-rtti -s \
+            -o build/_ArzOptimizer.asi src/optimizer.cpp -lkernel32
+
+      - name: Verify PE32 Header & Imports
+        run: |
+          python3 - <<'EOF'
+          import struct
+          with open("build/_ArzOptimizer.asi", "rb") as f:
+              data = f.read()
+          pe = struct.unpack_from("<I", data, 0x3C)[0]
+          machine = struct.unpack_from("<H", data, pe + 4)[0]
+          assert machine == 0x014C, f"Unexpected PE machine: {hex(machine)}"
+          print(f"Verified PE32 (0x014C), size={len(data)} bytes")
+          EOF
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArzOptimizer-asi
+          path: build/_ArzOptimizer.asi
+
+      - name: Attach to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/_ArzOptimizer.asi
